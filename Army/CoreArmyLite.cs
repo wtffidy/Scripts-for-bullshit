@@ -1263,7 +1263,7 @@ public class CoreArmyLite
         Bot.Options.AutoRelogin = false;
         Bot.Options.AutoReloginAny = false;
 
-        // Do not advance the account index until this account has actually reached the game.
+        // Keep the index unchanged until this account has reached the game successfully.
         (string name, string pass) = doForAllAccountDetails[_doForAllIndex];
         string targetServer = Random.Shared.Next(2) == 0 ? "Twilly" : "Twig";
 
@@ -1282,18 +1282,18 @@ public class CoreArmyLite
             Bot.Servers.SetLoginInfo(name, pass);
             Bot.Servers.Login(name, pass);
 
-            // Login() only authenticates and presents the server selector. LoggedIn/Loaded
-            // cannot be awaited until a server is selected and the connection completes.
+            // Login() authenticates and displays the server selector. The player cannot
+            // become Loaded until a server has been selected and the connection completes.
             if (!Bot.Wait.ForTrue(() => Bot.Servers.ServerList.Any(server =>
                     !string.IsNullOrWhiteSpace(server.Name)
                     && server.Name.Contains(targetServer, StringComparison.OrdinalIgnoreCase)), 30))
             {
-                Core.Logger($"Login reached no usable server selector for {name}; could not find {targetServer}.", "AccountManager", true);
+                Core.Logger($"Login did not expose {targetServer} in the server selector for {name}.", "AccountManager", true);
                 return false;
             }
         }
 
-        // Select a server before waiting for the player/world load state.
+        // Select the server before waiting for LoggedIn/Loaded state.
         if (!Bot.Servers.Connect(targetServer))
         {
             Core.Logger($"Failed to connect {name} to {targetServer}.", "AccountManager", true);
