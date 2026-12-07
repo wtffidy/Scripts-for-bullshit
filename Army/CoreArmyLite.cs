@@ -1253,32 +1253,60 @@ public class CoreArmyLite
 
     public bool doForAll()
     {
-        if (Bot.ShouldExit || _doForAllIndex >= (doForAllAccountDetails ??= readManager())?.Length)
+        if (Bot.ShouldExit)
             return false;
-        Bot.Options.AutoRelogin = false;
-        Bot.Options.AutoReloginAny = false;
-        // Pick current account safely
+
+        doForAllAccountDetails ??= readManager();
         if (doForAllAccountDetails == null || _doForAllIndex >= doForAllAccountDetails.Length)
             return false;
-        (string name, string pass) = doForAllAccountDetails[_doForAllIndex++];
-        // Login if necessary
+
+        Bot.Options.AutoRelogin = false;
+        Bot.Options.AutoReloginAny = false;
+
+        // Do not advance the account index until this account has actually reached the game.
+        (string name, string pass) = doForAllAccountDetails[_doForAllIndex];
+        string targetServer = Random.Shared.Next(2) == 0 ? "Twilly" : "Twig";
+
         if (!string.Equals(Core.Username(), name, StringComparison.OrdinalIgnoreCase))
         {
             if (Bot.Player.LoggedIn)
             {
                 Bot.Servers.Logout();
-                Bot.Wait.ForTrue(() => !Bot.Player.LoggedIn, 20);
+                if (!Bot.Wait.ForTrue(() => !Bot.Player.LoggedIn, 20))
+                {
+                    Core.Logger($"Timed out logging out before switching to {name}.", "AccountManager", true);
+                    return false;
+                }
             }
-            Bot.Servers.Login(name, pass);
-            Bot.Wait.ForTrue(() => Bot.Player.LoggedIn, 20);
-            Bot.Wait.ForTrue(() => Bot.Player.Loaded, 20);
-        }
-        Core.IsMember = Bot.Player.IsMember;
 
-        // Connect to Twilly or Twig
-        string targetServer = new Random().Next(2) == 0 ? "Twilly" : "Twig";
-        Bot.Servers.Connect(targetServer);
-        Bot.Wait.ForTrue(() => Bot.Player.Loaded, 30);
+            Bot.Servers.SetLoginInfo(name, pass);
+            Bot.Servers.Login(name, pass);
+
+            // Login() only authenticates and presents the server selector. LoggedIn/Loaded
+            // cannot be awaited until a server is selected and the connection completes.
+            if (!Bot.Wait.ForTrue(() => Bot.Servers.ServerList.Any(server =>
+                    !string.IsNullOrWhiteSpace(server.Name)
+                    && server.Name.Contains(targetServer, StringComparison.OrdinalIgnoreCase)), 30))
+            {
+                Core.Logger($"Login reached no usable server selector for {name}; could not find {targetServer}.", "AccountManager", true);
+                return false;
+            }
+        }
+
+        // Select a server before waiting for the player/world load state.
+        if (!Bot.Servers.Connect(targetServer))
+        {
+            Core.Logger($"Failed to connect {name} to {targetServer}.", "AccountManager", true);
+            return false;
+        }
+
+        if (!Bot.Wait.ForTrue(() => Bot.Player.Loaded, 30))
+        {
+            Core.Logger($"Timed out loading {name} after selecting {targetServer}.", "AccountManager", true);
+            return false;
+        }
+
+        Core.IsMember = Bot.Player.IsMember;
         Bot.Wait.ForMapLoad("battleon");
 
         // Enter house or whitemap
@@ -1292,11 +1320,14 @@ public class CoreArmyLite
         {
             Core.Join("whitemap");
         }
+
         // Open bank if not already
         if (Bot.Flash?.GetGameObject("ui.mcPopup.currentLabel") != "\"Bank\"")
             Bot.Bank?.Open();
         Bot.Bank?.Load();
         Core.ReadCBO();
+
+        _doForAllIndex++;
         return true;
     }
     private (string, string)[] readManager()
