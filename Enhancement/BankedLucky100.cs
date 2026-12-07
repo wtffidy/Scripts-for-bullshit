@@ -65,10 +65,9 @@ public class BankedLucky100
         foreach ((int itemID, string itemName, ItemCategory category, bool alreadyLucky100) in bankItems)
             Core.Logger($"  {itemName} (ID: {itemID}, Category: {category}){(alreadyLucky100 ? " [Already Lucky 100]" : string.Empty)}");
 
-        List<(int ID, string Name, ItemCategory Category)> itemsToEnhance = bankItems
+        List<(int ID, string Name, ItemCategory Category)> itemsToEnhance = [.. bankItems
             .Where(item => !item.AlreadyLucky100 && Adv.EnhanceableCatagories.Contains(item.Category))
-            .Select(item => (item.ID, item.Name, item.Category))
-            .ToList();
+            .Select(item => (item.ID, item.Name, item.Category))];
 
         int skipped = bankItems.Count - itemsToEnhance.Count;
         Core.Logger($"Queued {itemsToEnhance.Count} item(s) for Lucky 100. Skipping {skipped} already-correct or unenhanceable item(s).");
