@@ -1266,43 +1266,24 @@ public class CoreArmyLite
         // Keep the index unchanged until this account has reached the game successfully.
         (string name, string pass) = doForAllAccountDetails[_doForAllIndex];
         string targetServer = Random.Shared.Next(2) == 0 ? "Twilly" : "Twig";
+        bool alreadyOnAccount = Bot.Player.Loaded
+            && string.Equals(Core.Username(), name, StringComparison.OrdinalIgnoreCase);
 
-        if (!string.Equals(Core.Username(), name, StringComparison.OrdinalIgnoreCase))
+        if (!alreadyOnAccount)
         {
-            if (Bot.Player.LoggedIn)
-            {
-                Bot.Servers.Logout();
-                if (!Bot.Wait.ForTrue(() => !Bot.Player.LoggedIn, 20))
-                {
-                    Core.Logger($"Timed out logging out before switching to {name}.", "AccountManager", true);
-                    return false;
-                }
-            }
-
+            // Relogin owns the complete logout -> authentication -> server-list -> connection flow.
+            // Calling Login/Connect separately skips Skua's server-list readiness checks.
             Bot.Servers.SetLoginInfo(name, pass);
-            Bot.Servers.Login(name, pass);
-
-            // Login() authenticates and displays the server selector. The player cannot
-            // become Loaded until a server has been selected and the connection completes.
-            if (!Bot.Wait.ForTrue(() => Bot.Servers.ServerList.Any(server =>
-                    !string.IsNullOrWhiteSpace(server.Name)
-                    && server.Name.Contains(targetServer, StringComparison.OrdinalIgnoreCase)), 30))
+            if (!Bot.Servers.Relogin(targetServer))
             {
-                Core.Logger($"Login did not expose {targetServer} in the server selector for {name}.", "AccountManager", true);
+                Core.Logger($"Failed to switch to {name} on {targetServer}. Check the login/server selector state.", "AccountManager", true);
                 return false;
             }
         }
 
-        // Select the server before waiting for LoggedIn/Loaded state.
-        if (!Bot.Servers.Connect(targetServer))
-        {
-            Core.Logger($"Failed to connect {name} to {targetServer}.", "AccountManager", true);
-            return false;
-        }
-
         if (!Bot.Wait.ForTrue(() => Bot.Player.Loaded, 30))
         {
-            Core.Logger($"Timed out loading {name} after selecting {targetServer}.", "AccountManager", true);
+            Core.Logger($"Timed out waiting for {name} to finish loading after connecting to {targetServer}.", "AccountManager", true);
             return false;
         }
 
