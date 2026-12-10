@@ -6067,8 +6067,11 @@ public class CoreBots
         // scripts were written against, not whatever order the client hands back.
         List<ItemBase> orderedRequirements = RequirementsInQuestDataOrder(quest);
 
-        List<ItemBase> requirementsToHunt = MapMonsterClassPairs.Length < orderedRequirements.Count
-            ? orderedRequirements.Where(r => !CheckInventory(r.ID, r.Quantity)).ToList()
+        // With fewer tuples, omit already-owned requirements so tuples map to the remaining kill requirements.
+        // With one tuple per requirement, retain positional alignment and reserve each tuple before checking inventory.
+        bool requirementsPreFiltered = MapMonsterClassPairs.Length < orderedRequirements.Count;
+        List<ItemBase> requirementsToHunt = requirementsPreFiltered
+            ? orderedRequirements.Where(requirement => !CheckInventory(requirement.ID, requirement.Quantity)).ToList()
             : orderedRequirements;
 
         int pairIndex = 0;
@@ -6078,9 +6081,10 @@ public class CoreBots
             if (pairIndex >= MapMonsterClassPairs.Length)
                 break;
 
-            var (mapName, monsterName, classType) = MapMonsterClassPairs[pairIndex++];
+            (string mapName, string monsterName, ClassType classType) = MapMonsterClassPairs[pairIndex++];
 
-            if (CheckInventory(requirement.ID, requirement.Quantity))
+            // The shorter-tuple path already filtered inventory; checking again could consume a tuple and shift later pairs.
+            if (!requirementsPreFiltered && CheckInventory(requirement.ID, requirement.Quantity))
                 continue;
 
             EquipClass(classType);
